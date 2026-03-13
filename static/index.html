@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Real-time Voice to Text</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      background: #0D0D1A;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 3rem 1.5rem;
+      color: #FFFFFF;
+    }
+
+    /* Title */
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: #FFFFFF;
+      letter-spacing: -0.02em;
+      margin-bottom: 3rem;
+      text-shadow: 0 0 40px rgba(124, 58, 237, 0.6);
+    }
+
+    /* Controls area */
+    .controls {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    /* Record button */
+    .record-btn {
+      width: 128px;
+      height: 128px;
+      border-radius: 50%;
+      border: none;
+      font-size: 1rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      color: #FFFFFF;
+      letter-spacing: 0.02em;
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+      position: relative;
+      outline: none;
+    }
+
+    .record-btn.idle {
+      background: #EF4444;
+      box-shadow: 0 4px 24px rgba(239, 68, 68, 0.3);
+    }
+
+    .record-btn.idle:hover {
+      transform: scale(1.04);
+      box-shadow: 0 6px 32px rgba(239, 68, 68, 0.5);
+    }
+
+    .record-btn.recording {
+      background: #EF4444;
+      animation: pulse-btn 1.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse-btn {
+      0%, 100% { box-shadow: 0 0 0 0px rgba(239, 68, 68, 0.5), 0 4px 24px rgba(239, 68, 68, 0.3); }
+      50%       { box-shadow: 0 0 0 14px rgba(239, 68, 68, 0.08), 0 4px 24px rgba(239, 68, 68, 0.3); }
+    }
+
+    /* Waveform */
+    .waveform-wrap {
+      height: 56px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 3px;
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+
+    .waveform-wrap.visible {
+      opacity: 1;
+    }
+
+    .bar {
+      width: 4px;
+      border-radius: 2px 2px 0 0;
+      background: linear-gradient(to top, #7C3AED, #A855F7);
+      transition: height 0.08s ease;
+      min-height: 3px;
+    }
+
+    /* Status */
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+      color: #C4B5FD;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #4B5563;
+      flex-shrink: 0;
+      transition: background 0.3s ease;
+    }
+
+    .status-dot.recording {
+      background: #EF4444;
+      animation: pulse-dot 1s ease-in-out infinite;
+    }
+
+    .status-dot.processing {
+      background: #7C3AED;
+      animation: pulse-dot 1s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.5; transform: scale(1.3); }
+    }
+
+    /* Transcriptions container */
+    .transcriptions {
+      width: 100%;
+      max-width: 580px;
+      min-height: 220px;
+      max-height: 340px;
+      overflow-y: auto;
+      background: #13132B;
+      border: 1px solid #2D2B55;
+      border-radius: 14px;
+      padding: 1.25rem;
+      backdrop-filter: blur(12px);
+      scrollbar-width: thin;
+      scrollbar-color: #2D2B55 transparent;
+    }
+
+    .transcriptions::-webkit-scrollbar { width: 4px; }
+    .transcriptions::-webkit-scrollbar-track { background: transparent; }
+    .transcriptions::-webkit-scrollbar-thumb { background: #2D2B55; border-radius: 2px; }
+
+    /* Individual transcription card */
+    .transcription-chunk {
+      background: #1A1A35;
+      border-left: 4px solid #7C3AED;
+      border-radius: 0 8px 8px 0;
+      padding: 0.75rem 1rem;
+      margin-bottom: 0.75rem;
+      animation: fade-in 0.3s ease forwards;
+      box-shadow: 0 2px 12px rgba(124, 58, 237, 0.08);
+    }
+
+    .transcription-chunk:last-child {
+      margin-bottom: 0;
+    }
+
+    @keyframes fade-in {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .chunk-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.4rem;
+    }
+
+    .lang-badge {
+      font-size: 0.7rem;
+      font-weight: 600;
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      background: #7C3AED;
+      color: #FFFFFF;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .chunk-timestamp {
+      font-size: 0.75rem;
+      color: #C4B5FD;
+    }
+
+    .chunk-text {
+      font-size: 0.975rem;
+      line-height: 1.6;
+      color: #FFFFFF;
+      font-weight: 400;
+    }
+
+    .empty-state {
+      color: #4B3F72;
+      font-size: 0.9rem;
+      text-align: center;
+      padding: 3rem 1rem;
+      font-style: italic;
+    }
+  </style>
+</head>
+<body>
+  <h1>Voice to Text</h1>
+
+  <div class="controls">
+    <button id="recordBtn" class="record-btn idle">Record</button>
+
+    <div class="waveform-wrap" id="waveform"></div>
+
+    <div class="status">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">Ready</span>
+    </div>
+  </div>
+
+  <div class="transcriptions" id="transcriptions">
+    <div class="empty-state">Transcriptions will appear here. Click Record to start.</div>
+  </div>
+
+  <script>
+    const socket = io();
+    const recordBtn     = document.getElementById('recordBtn');
+    const statusDot     = document.getElementById('statusDot');
+    const statusText    = document.getElementById('statusText');
+    const transcriptionsEl = document.getElementById('transcriptions');
+    const waveformEl    = document.getElementById('waveform');
+
+    // --- Waveform bars setup ---
+    const BAR_COUNT = 28;
+    const bars = [];
+    for (let i = 0; i < BAR_COUNT; i++) {
+      const bar = document.createElement('div');
+      bar.className = 'bar';
+      bar.style.height = '3px';
+      waveformEl.appendChild(bar);
+      bars.push(bar);
+    }
+
+    // Audio capture + waveform state
+    let audioCtx = null, analyser = null, micStream = null, animFrame = null;
+    let captureProcessor = null, captureSource = null;
+    let isCapturing = false;
+
+    // Request mic, set up waveform visualisation AND raw PCM capture for server.
+    // Returns a Promise; rejects if getUserMedia fails.
+    async function setupCapture() {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      audioCtx  = new (window.AudioContext || window.webkitAudioContext)();
+      analyser  = audioCtx.createAnalyser();
+      analyser.fftSize = 64;
+      captureSource = audioCtx.createMediaStreamSource(micStream);
+      captureSource.connect(analyser);
+
+      // ScriptProcessorNode: capture raw Float32 PCM and stream to server
+      captureProcessor = audioCtx.createScriptProcessor(4096, 1, 1);
+      captureProcessor.onaudioprocess = (e) => {
+        if (!isCapturing) return;
+        const pcm = e.inputBuffer.getChannelData(0);
+        // Send a copy of the Float32 samples as a binary ArrayBuffer
+        socket.emit('audio_chunk', new Float32Array(pcm).buffer);
+      };
+      captureSource.connect(captureProcessor);
+      captureProcessor.connect(audioCtx.destination);
+
+      waveformEl.classList.add('visible');
+      drawBars();
+      isCapturing = true;
+    }
+
+    function teardownCapture() {
+      isCapturing = false;
+      if (captureProcessor) { captureProcessor.disconnect(); captureProcessor = null; }
+      if (captureSource)    { captureSource.disconnect();    captureSource    = null; }
+      if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+      bars.forEach(bar => bar.style.height = '3px');
+      waveformEl.classList.remove('visible');
+      if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+      if (audioCtx)  { audioCtx.close(); audioCtx = null; }
+      analyser = null;
+    }
+
+    function drawBars() {
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      function loop() {
+        animFrame = requestAnimationFrame(loop);
+        analyser.getByteFrequencyData(data);
+        bars.forEach((bar, i) => {
+          const value = data[i % data.length] || 0;
+          const h = Math.max(3, (value / 255) * 52);
+          bar.style.height = h + 'px';
+        });
+      }
+      loop();
+    }
+
+    // --- App state ---
+    const LANG_LABELS = { en: 'English', hi: 'Hindi', te: 'Telugu' };
+    let chunks = [];
+    let isRecording = false;
+    let isTransitioning = false;
+    let transitionTimeout = null;
+
+    function setTransitioning(on) {
+      isTransitioning = on;
+      recordBtn.disabled = on;
+      if (on) {
+        clearTimeout(transitionTimeout);
+        // Safety valve: unlock button if server never responds within 5s
+        transitionTimeout = setTimeout(() => {
+          isTransitioning = false;
+          recordBtn.disabled = false;
+        }, 5000);
+      } else {
+        clearTimeout(transitionTimeout);
+      }
+    }
+
+    function addChunk(data) {
+      chunks.push({ ...data, duration: data.duration || 3 });
+      render();
+    }
+
+    function render() {
+      transcriptionsEl.innerHTML = chunks.length === 0
+        ? '<div class="empty-state">Transcriptions will appear here. Click Record to start.</div>'
+        : chunks.map(c => `
+            <div class="transcription-chunk">
+              <div class="chunk-header">
+                <span class="lang-badge">${LANG_LABELS[c.language] || c.language || ''}</span>
+                <span class="chunk-timestamp">${c.timestamp || ''}</span>
+              </div>
+              <div class="chunk-text">${escapeHtml(c.text || c.error || '')}</div>
+            </div>
+          `).join('');
+      transcriptionsEl.scrollTop = transcriptionsEl.scrollHeight;
+    }
+
+    function escapeHtml(s) {
+      const div = document.createElement('div');
+      div.textContent = s;
+      return div.innerHTML;
+    }
+
+    // --- Socket.IO events ---
+    socket.on('recording_started', () => {
+      isRecording = true;
+      setTransitioning(false);
+      recordBtn.textContent = 'Stop';
+      recordBtn.classList.remove('idle');
+      recordBtn.classList.add('recording');
+      statusDot.className = 'status-dot recording';
+      statusText.textContent = 'Recording...';
+      // Waveform is already running (setupCapture was called before emitting start_recording)
+    });
+
+    socket.on('recording_stopped', () => {
+      isRecording = false;
+      setTransitioning(false);
+      recordBtn.textContent = 'Record';
+      recordBtn.classList.add('idle');
+      recordBtn.classList.remove('recording');
+      statusDot.className = 'status-dot processing';
+      statusText.textContent = 'Transcribing...';
+      // Waveform already torn down (teardownCapture called before emitting stop_recording)
+    });
+
+    socket.on('transcription', (data) => {
+      if (data.error) {
+        addChunk({ text: 'Error: ' + data.error, language: 'error', timestamp: data.timestamp || '', duration: 0 });
+      } else {
+        addChunk(data);
+      }
+    });
+
+    socket.on('transcription_complete', () => {
+      statusDot.className = 'status-dot';
+      statusText.textContent = 'Ready';
+    });
+
+    socket.on('disconnect', () => {
+      isRecording = false;
+      setTransitioning(false);
+      teardownCapture();
+      recordBtn.textContent = 'Record';
+      recordBtn.classList.add('idle');
+      recordBtn.classList.remove('recording');
+      statusDot.className = 'status-dot';
+      statusText.textContent = 'Disconnected';
+    });
+
+    // --- Record button ---
+    recordBtn.addEventListener('click', async () => {
+      if (isTransitioning) return;
+      setTransitioning(true);
+
+      if (isRecording) {
+        // Stop: tear down audio capture first, then tell server
+        teardownCapture();
+        socket.emit('stop_recording');
+      } else {
+        // Start: get mic + set up capture, then tell server
+        chunks = [];   // clear previous transcription
+        render();
+        try {
+          await setupCapture();
+          socket.emit('start_recording', { sampleRate: audioCtx ? audioCtx.sampleRate : 16000 });
+        } catch (err) {
+          console.error('Microphone access denied:', err);
+          setTransitioning(false);
+          statusText.textContent = 'Mic permission denied';
+        }
+      }
+    });
+  </script>
+</body>
+</html>

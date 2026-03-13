@@ -1,0 +1,39 @@
+# Virtual environment
+venv/
+.venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment
+.env
+.env.local
+
+# Audio (generated)
+*.wav
+*.mp3
+input/*.wav
+output/transcriptions/*.txt
+test_audio/*.wav
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Whisper cache
+~/.cache/whisper/

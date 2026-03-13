@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd \"/Users/kranthikoneti/Side projects/Voice to Text\" && timeout 10 python -c \"import whisper; m = whisper.load_model\\('base'\\); print\\('Model OK'\\); import inspect; sig = inspect.signature\\(m.transcribe\\); print\\('transcribe params:', list\\(sig.parameters.keys\\(\\)\\)\\)\" 2>&1)",
+      "Bash(cd \"/Users/kranthikoneti/Side projects/Voice to Text\" && source venv/bin/activate && python -c \"import gtts; print\\('gtts ok'\\)\" 2>&1 || echo \"gtts not installed\")",
+      "Bash(cd \"/Users/kranthikoneti/Side projects/Voice to Text\" && source venv/bin/activate && python -c \"import librosa; print\\('librosa ok'\\)\" 2>&1)",
+      "Bash(cd \"/Users/kranthikoneti/Side projects/Voice to Text\" && python -c \"\nimport ast, sys\nwith open\\('app.py'\\) as f:\n    src = f.read\\(\\)\ntry:\n    ast.parse\\(src\\)\n    print\\('app.py: syntax OK'\\)\nexcept SyntaxError as e:\n    print\\(f'app.py: SYNTAX ERROR at line {e.lineno}: {e.msg}'\\)\n    sys.exit\\(1\\)\n\")",
+      "Bash(cd \"/Users/kranthikoneti/Side projects/Voice to Text\" && python -c \"\nimport multiprocessing, numpy, scipy.signal, datetime\nprint\\('All imports OK'\\)\nprint\\('scipy version:', __import__\\('scipy'\\).__version__\\)\nprint\\('numpy version:', numpy.__version__\\)\n\")",
+      "Bash(cd \"/Users/kranthikoneti/Side projects/Voice to Text\" && pip show gevent gevent-websocket 2>&1 | grep -E \"^Name:|^Version:|not found\")",
+      "Bash(cd \"/Users/kranthikoneti/Side projects/Voice to Text\" && pip install gevent gevent-websocket 2>&1 | tail -5)",
+      "Bash(cd \"/Users/kranthikoneti/Side projects/Voice to Text\" && python -c \"\nimport ast\nwith open\\('app.py'\\) as f:\n    src = f.read\\(\\)\nast.parse\\(src\\)\nprint\\('Syntax OK'\\)\n\")"
+    ]
+  }
+}
